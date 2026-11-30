@@ -68,9 +68,7 @@
         </div>
 
         <div class="overlay-screen" id="paywallScreen" style="display:none;">
-            <div class="title">🔒 Стример ушел в приват</div>
-            <div class="desc">Для получения доступа напишите мне в Telegram.</div>
-            <a href="#" class="pay-btn primary" id="tgLink" target="_blank">✈️ Написать в Telegram</a>
+            <!-- Динамический контент для экрана блокировки -->
         </div>
 
         <div class="top-overlay" id="badges">
@@ -95,7 +93,7 @@
     // ⚠️ НАСТРОЙКИ: МУЖ И ЖЕНА
     const VIDEO_URL = 'https://myprivatestream.b-cdn.net/%D0%BC%D1%83%D0%B6%20%D0%B6%D0%B5%D0%BD%D0%B0.mp4';
     const TG_USERNAME = 'Hsusisehv'; 
-    const FREE_TIME = 50; 
+    const FREE_TIME = 45; // ИЗМЕНЕНО НА 45 СЕКУНД
 
     const tg = window.Telegram.WebApp;
     if(tg && tg.expand) tg.expand(); 
@@ -122,55 +120,69 @@
         document.getElementById('viewerCount').innerText = viewers;
     }, 4000);
 
+    // ИСПРАВЛЕННАЯ ЛОГИКА ЗАГРУЗКИ
     window.onload = () => {
         const status = localStorage.getItem('local_status');
         const startTime = localStorage.getItem('local_start_time');
         
+        // Если был заблокирован - показываем экран исключения
         if (status === 'blocked') {
-            showPaywall();
-        } else if (startTime) {
+            showExclusionScreen();
+        } 
+        // Если есть активная сессия и время не вышло - продолжаем просмотр
+        else if (startTime) {
             const elapsed = Math.floor((Date.now() - parseInt(startTime)) / 1000);
             if (elapsed >= FREE_TIME) {
                 localStorage.setItem('local_status', 'blocked');
-                showPaywall();
+                showExclusionScreen();
             } else {
-                startVideo();
+                startVideo(true); // true = не скрывать оверлей, так как он уже скрыт
                 startTimer(FREE_TIME - elapsed);
             }
-        } else {
+        } 
+        // Первый вход - показываем кнопку входа
+        else {
             document.getElementById('startScreen').style.display = 'flex';
         }
         runBots();
     };
 
+    // ФУНКЦИЯ ВХОДА (ВСЕГДА СБРАСЫВАЕТ ТАЙМЕР И ЗАПУСКАЕТ ВИДЕО)
     function joinStream() {
-        document.getElementById('startScreen').style.display = 'none';
+        // Очищаем старые данные сессии
+        localStorage.removeItem('local_status');
         localStorage.setItem('local_start_time', Date.now().toString());
-        startVideo();
+        
+        // Скрываем экран входа
+        document.getElementById('startScreen').style.display = 'none';
+        
+        // Запускаем видео и таймер
+        startVideo(false);
         startTimer(FREE_TIME);
     }
 
-    function startVideo() {
+    function startVideo(isResume) {
         const v = document.getElementById('streamVideo');
         v.src = VIDEO_URL;
         v.style.display = 'block';
         
-        // ЗАПУСК СО ЗВУКОМ: Сначала muted (для автоплея), потом включаем
-        v.play().then(() => {
-            setTimeout(() => {
+        // МГНОВЕННЫЙ ЗАПУСК СО ЗВУКОМ ПОСЛЕ КЛИКА
+        const playPromise = v.play();
+        if (playPromise !== undefined) {
+            playPromise.then(() => {
+                // Включаем звук сразу, так как клик был
                 v.muted = false;
                 v.volume = 0.7;
-            }, 500);
-        }).catch(e => {
-            console.log("Autoplay blocked");
-            document.body.addEventListener('click', () => {
-                v.muted = false;
-                v.volume = 0.7;
+                
+                if(!isResume) document.getElementById('badges').style.opacity = '1';
+            }).catch(error => {
+                console.log("Autoplay prevented:", error);
+                // Фолбэк если вдруг браузер все еще блокирует
+                v.muted = true;
                 v.play();
-            }, {once:true});
-        });
-        
-        document.getElementById('badges').style.opacity = '1';
+                setTimeout(() => { v.muted = false; v.volume = 0.7; }, 500);
+            });
+        }
     }
 
     function startTimer(sec) {
@@ -189,18 +201,41 @@
         const v = document.getElementById('streamVideo');
         v.pause();
         v.style.display = 'none';
-        showPaywall();
+        showExclusionScreen();
     }
 
-    function showPaywall() {
+    // ЭКРАН ИСКЛЮЧЕНИЯ (ПСИХОЛОГИЧЕСКИЙ КРЮЧОК)
+    function showExclusionScreen() {
         document.getElementById('streamVideo').style.display = 'none';
+        document.getElementById('badges').style.opacity = '0';
+        document.getElementById('chatContainer').classList.add('disabled');
+        
+        const paywall = document.getElementById('paywallScreen');
+        paywall.innerHTML = `
+            <div class="title" style="color:#eb0400; font-size:24px; margin-bottom:12px;">⛔ ВАС ИСКЛЮЧИЛИ</div>
+            <div class="desc" style="margin-bottom: 20px;">
+                Ваш пробный доступ к приватной комнате истек.<br>
+                Чтобы вернуться и смотреть дальше, оформите входной билет.
+            </div>
+            
+            <a href="https://www.donationalerts.com/r/ТВОЙ_НИК_DA" 
+               class="pay-btn primary" 
+               style="background:#2ecc71; box-shadow:0 4px 15px rgba(46,204,113,.4); margin-bottom:8px;">
+               💎 Вернуться в комнату (999₽)
+            </a>
+            
+            <a href="#" class="pay-btn" id="tgLink" target="_blank" 
+               style="background:transparent; border:1px solid rgba(255,255,255,.2);">
+               ✈️ Написать мужу (восстановить доступ)
+            </a>
+        `;
+        
+        paywall.style.display = 'flex';
+        
         const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
         const tgProto = isMobile ? 'tg' : 'https';
-        const prefill = encodeURIComponent("Привет! Хочу получить доступ к приватной трансляции.");
+        const prefill = encodeURIComponent("Привет! Меня исключили из комнаты, хочу оплатить вход и вернуться.");
         document.getElementById('tgLink').href = `${tgProto}://resolve?domain=${TG_USERNAME}&text=${prefill}`;
-        document.getElementById('paywallScreen').style.display = 'flex';
-        document.getElementById('badges').style.opacity = '0.3';
-        document.getElementById('chatContainer').classList.add('disabled');
     }
 
     // === УМНЫЙ ЧАТ ПОД СЦЕНАРИЙ "МУЖ И ЖЕНА" ===
@@ -210,7 +245,7 @@
         {n:'Влад', msgs:['Любовь и страсть','Как они доверяют друг другу','Это не постановка','Реальные эмоции']},
         {n:'Кирилл', msgs:['Хочу так же с женой','Они друг для друга созданы','Какой кайф','Семейный уют 18+']},
         {n:'Паша', msgs:['Она вся его','Как он её любит','Никаких комплексов','Топ контент']},
-        {n:'Егор', msgs:['Мечтаю о такой паре','Они идеально подходят','Смотрю и завожусь','Жена тоже хочет так']
+        {n:'Егор', msgs:['Мечтаю о такой паре','Они идеально подходят','Смотрю и завожусь','Жена тоже хочет так']}
     ];
     
     let lastBotIndex = -1;
