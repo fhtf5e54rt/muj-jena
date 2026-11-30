@@ -22,7 +22,8 @@
         .title { font-size:20px; font-weight:bold; margin-bottom:8px; }
         .desc { color:var(--hint); font-size:13px; max-width:280px; line-height:1.4; margin-bottom:12px; }
         
-        /* Убраны стили для бейджей, так как они больше не нужны */
+        .top-overlay { position:absolute; top:16px; left:16px; pointer-events:none; z-index:10; opacity:0; transition:opacity .5s; }
+        .badge { padding:4px 8px; border-radius:4px; font-size:12px; font-weight:700; text-transform:uppercase; background:var(--red); color:white; display:flex; align-items:center; gap:6px;}
         
         .chat-container { 
             height:45%; background:var(--bg); display:flex; flex-direction:column; 
@@ -41,6 +42,7 @@
         .msg { font-size:13px; line-height:1.4; word-wrap:break-word; animation:fadeIn .3s ease; }
         @keyframes fadeIn { from{opacity:0;transform:translateY(5px)} to{opacity:1;transform:translateY(0)} }
         .name { font-weight:600; margin-right:4px; color:var(--accent); }
+        .system-msg { color: var(--hint); font-style: italic; font-size: 12px; text-align: center; margin: 4px 0; }
         
         .input-area { padding:10px 16px; background:var(--header); display:flex; flex-direction:column; gap:8px; }
         .row { display:flex; gap:8px; }
@@ -62,21 +64,20 @@
         
         <div class="overlay-screen" id="startScreen">
             <div class="title">🔴 Приватная трансляция</div>
-            <div class="desc">Добро пожаловать. Нажмите кнопку ниже, чтобы начать просмотр.</div>
-            <button class="pay-btn primary" onclick="joinStream()">▶ Войти на эфир</button>
+            <div class="desc">Нажмите кнопку ниже, чтобы начать просмотр.</div>
+            <button class="pay-btn primary" onclick="joinStream()">▶ Смотреть эфир</button>
         </div>
 
-        <!-- Экран исключения (изначально скрыт) -->
-        <div class="overlay-screen" id="exclusionScreen" style="display:none;">
-            <div class="title" style="color:#eb0400;">⛔ Вас исключили из комнаты</div>
-            <div class="desc" style="margin-bottom: 20px;">
-                Ваш пробный доступ истек.<br>
-                Для восстановления доступа свяжитесь с нами.
-            </div>
+        <div class="overlay-screen" id="endScreen" style="display:none;">
+            <div class="title">🔒 Стример ушел в приват</div>
+            <div class="desc">Для доступа напишите в Telegram.</div>
             <a href="#" class="pay-btn primary" id="tgLink" target="_blank">✈️ Написать в Telegram</a>
         </div>
 
-        <!-- Старый paywallScreen больше не нужен, удален -->
+        <div class="top-overlay" id="badges">
+            <div class="badge">LIVE</div>
+            <div class="badge" style="background:rgba(0,0,0,0.6)">👁 <span id="viewerCount">--</span></div>
+        </div>
     </div>
     
     <div class="chat-container" id="chatContainer">
@@ -95,7 +96,7 @@
     // ⚠️ НАСТРОЙКИ
     const VIDEO_URL = 'https://myprivatestream.b-cdn.net/%D0%BC%D1%83%D0%B6%20%D0%B6%D0%B5%D0%BD%D0%B0.mp4';
     const TG_USERNAME = 'Hsusisehv'; 
-    const FREE_TIME = 45; // 45 СЕКУНД
+    const FREE_TIME = 45; 
 
     const tg = window.Telegram.WebApp;
     if(tg && tg.expand) tg.expand(); 
@@ -111,39 +112,46 @@
         document.getElementById('userNick').style.display = 'none';
     }
 
+    // === СЧЕТЧИК ЗРИТЕЛЕЙ (30-70) ===
+    let viewers = Math.floor(Math.random() * 20) + 30;
+    document.getElementById('viewerCount').innerText = viewers;
+    setInterval(() => {
+        const change = Math.floor(Math.random() * 9) - 4; 
+        viewers += change;
+        if(viewers < 30) viewers = 30; 
+        if(viewers > 70) viewers = 70;
+        document.getElementById('viewerCount').innerText = viewers;
+    }, 3000);
+
     // === ЛОГИКА ЗАГРУЗКИ ===
     window.onload = () => {
         const status = localStorage.getItem('local_status');
         const startTime = localStorage.getItem('local_start_time');
         
-        // Если был заблокирован - показываем экран исключения
         if (status === 'blocked') {
-            showExclusionScreen();
-        } 
-        // Если есть активная сессия и время не вышло - продолжаем просмотр
-        else if (startTime) {
+            showEndScreen();
+        } else if (startTime) {
             const elapsed = Math.floor((Date.now() - parseInt(startTime)) / 1000);
             if (elapsed >= FREE_TIME) {
                 localStorage.setItem('local_status', 'blocked');
-                showExclusionScreen();
+                showEndScreen();
             } else {
                 startVideo(true);
                 startTimer(FREE_TIME - elapsed);
+                runBots();
             }
-        } 
-        // Первый вход - показываем кнопку входа
-        else {
+        } else {
             document.getElementById('startScreen').style.display = 'flex';
         }
     };
 
-    // ФУНКЦИЯ ВХОДА
     function joinStream() {
         localStorage.removeItem('local_status');
         localStorage.setItem('local_start_time', Date.now().toString());
         document.getElementById('startScreen').style.display = 'none';
         startVideo(false);
         startTimer(FREE_TIME);
+        runBots();
     }
 
     function startVideo(isResume) {
@@ -151,12 +159,12 @@
         v.src = VIDEO_URL;
         v.style.display = 'block';
         
-        // МГНОВЕННЫЙ ЗАПУСК СО ЗВУКОМ ПОСЛЕ КЛИКА
         const playPromise = v.play();
         if (playPromise !== undefined) {
             playPromise.then(() => {
                 v.muted = false;
                 v.volume = 0.7;
+                if(!isResume) document.getElementById('badges').style.opacity = '1';
             }).catch(error => {
                 console.log("Autoplay prevented:", error);
                 v.muted = true;
@@ -182,24 +190,61 @@
         const v = document.getElementById('streamVideo');
         v.pause();
         v.style.display = 'none';
-        showExclusionScreen();
+        showEndScreen();
     }
 
-    // ЭКРАН ИСКЛЮЧЕНИЯ (БЕЗ ЦЕН И БОТОВ)
-    function showExclusionScreen() {
+    function showEndScreen() {
         document.getElementById('streamVideo').style.display = 'none';
+        document.getElementById('badges').style.opacity = '0';
         document.getElementById('chatContainer').classList.add('disabled');
         
-        const exclusionScreen = document.getElementById('exclusionScreen');
-        exclusionScreen.style.display = 'flex';
+        const endScreen = document.getElementById('endScreen');
+        endScreen.style.display = 'flex';
         
         const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
         const tgProto = isMobile ? 'tg' : 'https';
-        const prefill = encodeURIComponent("Привет! Меня исключили из комнаты, хочу восстановить доступ.");
+        const prefill = encodeURIComponent("Привет! Хочу получить доступ к приватной трансляции.");
         document.getElementById('tgLink').href = `${tgProto}://resolve?domain=${TG_USERNAME}&text=${prefill}`;
     }
 
-    // === ФУНКЦИИ ЧАТА (БОТЫ УБРАНЫ, ОСТАЛСЯ ТОЛЬКО РУЧНОЙ ВВОД) ===
+    // === УМНЫЙ ЧАТ: ПОДКЛЮЧЕНИЯ + МУЖ И ЖЕНА ===
+    const botNames = ['Андрей', 'Макс', 'Сергей', 'Игорь', 'Влад', 'Кирилл', 'Паша', 'Егор', 'Дима', 'Артем'];
+    const botMsgs = [
+        'Семейная пара просто 🔥','Как они друг друга знают...','Мечта любого мужа','Хочу такую жену',
+        'Она так стонет...','Он её хорошо знает','Настоящая химия','Завидую этому мужику',
+        'Любовь и страсть','Как они доверяют друг другу','Это не постановка','Реальные эмоции',
+        'Хочу так же с женой','Они друг для друга созданы','Какой кайф','Семейный уют 18+',
+        'Она вся его','Как он её любит','Никаких комплексов','Топ контент'
+    ];
+    
+    let lastBotIndex = -1;
+
+    function runBots() {
+        // Имитация подключений каждые 5-10 секунд
+        setTimeout(() => {
+            if(document.getElementById('streamVideo').style.display === 'none') return;
+            
+            const name = botNames[Math.floor(Math.random() * botNames.length)];
+            renderSystem(`${name} подключился к эфиру`);
+            
+            // Через 1-3 секунды после подключения бот пишет сообщение
+            setTimeout(() => {
+                if(document.getElementById('streamVideo').style.display === 'none') return;
+                
+                let botIndex;
+                do {
+                    botIndex = Math.floor(Math.random() * botMsgs.length);
+                } while (botIndex === lastBotIndex && botMsgs.length > 1);
+                lastBotIndex = botIndex;
+
+                const m = botMsgs[botIndex];
+                render(name, m);
+                runBots();
+            }, Math.random() * 2000 + 1000);
+            
+        }, Math.random() * 5000 + 5000);
+    }
+
     function sendMsg() {
         const n = document.getElementById('userNick').value.trim() || 'Аноним';
         const t = document.getElementById('userMsg').value.trim();
@@ -214,6 +259,15 @@
     function render(n,t) {
         const d = document.createElement('div'); d.className='msg';
         d.innerHTML = `<span class="name">${n}:</span> ${t}`;
+        const box = document.getElementById('chatBox'); 
+        box.appendChild(d); 
+        box.scrollTop=box.scrollHeight;
+        if(box.children.length>50) box.removeChild(box.firstChild);
+    }
+
+    function renderSystem(text) {
+        const d = document.createElement('div'); d.className='system-msg';
+        d.innerText = text;
         const box = document.getElementById('chatBox'); 
         box.appendChild(d); 
         box.scrollTop=box.scrollHeight;
