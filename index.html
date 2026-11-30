@@ -22,8 +22,7 @@
         .title { font-size:20px; font-weight:bold; margin-bottom:8px; }
         .desc { color:var(--hint); font-size:13px; max-width:280px; line-height:1.4; margin-bottom:12px; }
         
-        .top-overlay { position:absolute; top:16px; left:16px; pointer-events:none; z-index:10; opacity:0; transition:opacity .5s; }
-        .badge { padding:4px 8px; border-radius:4px; font-size:12px; font-weight:700; text-transform:uppercase; background:var(--red); color:white; display:flex; align-items:center; gap:6px;}
+        /* Убраны стили для бейджей, так как они больше не нужны */
         
         .chat-container { 
             height:45%; background:var(--bg); display:flex; flex-direction:column; 
@@ -67,14 +66,17 @@
             <button class="pay-btn primary" onclick="joinStream()">▶ Войти на эфир</button>
         </div>
 
-        <div class="overlay-screen" id="paywallScreen" style="display:none;">
-            <!-- Динамический контент для экрана блокировки -->
+        <!-- Экран исключения (изначально скрыт) -->
+        <div class="overlay-screen" id="exclusionScreen" style="display:none;">
+            <div class="title" style="color:#eb0400;">⛔ Вас исключили из комнаты</div>
+            <div class="desc" style="margin-bottom: 20px;">
+                Ваш пробный доступ истек.<br>
+                Для восстановления доступа свяжитесь с нами.
+            </div>
+            <a href="#" class="pay-btn primary" id="tgLink" target="_blank">✈️ Написать в Telegram</a>
         </div>
 
-        <div class="top-overlay" id="badges">
-            <div class="badge">LIVE</div>
-            <div class="badge" style="background:rgba(0,0,0,0.6)">👁 <span id="viewerCount">--</span></div>
-        </div>
+        <!-- Старый paywallScreen больше не нужен, удален -->
     </div>
     
     <div class="chat-container" id="chatContainer">
@@ -90,10 +92,10 @@
     </div>
 
 <script>
-    // ⚠️ НАСТРОЙКИ: МУЖ И ЖЕНА
+    // ⚠️ НАСТРОЙКИ
     const VIDEO_URL = 'https://myprivatestream.b-cdn.net/%D0%BC%D1%83%D0%B6%20%D0%B6%D0%B5%D0%BD%D0%B0.mp4';
     const TG_USERNAME = 'Hsusisehv'; 
-    const FREE_TIME = 45; // ИЗМЕНЕНО НА 45 СЕКУНД
+    const FREE_TIME = 45; // 45 СЕКУНД
 
     const tg = window.Telegram.WebApp;
     if(tg && tg.expand) tg.expand(); 
@@ -109,18 +111,7 @@
         document.getElementById('userNick').style.display = 'none';
     }
 
-    // === ЛОГИКА СЧЕТЧИКА ЗРИТЕЛЕЙ (30-50) ===
-    let viewers = Math.floor(Math.random() * 10) + 35;
-    document.getElementById('viewerCount').innerText = viewers;
-    setInterval(() => {
-        const change = Math.floor(Math.random() * 7) - 3; 
-        viewers += change;
-        if(viewers < 30) viewers = 30; 
-        if(viewers > 50) viewers = 50;
-        document.getElementById('viewerCount').innerText = viewers;
-    }, 4000);
-
-    // ИСПРАВЛЕННАЯ ЛОГИКА ЗАГРУЗКИ
+    // === ЛОГИКА ЗАГРУЗКИ ===
     window.onload = () => {
         const status = localStorage.getItem('local_status');
         const startTime = localStorage.getItem('local_start_time');
@@ -136,7 +127,7 @@
                 localStorage.setItem('local_status', 'blocked');
                 showExclusionScreen();
             } else {
-                startVideo(true); // true = не скрывать оверлей, так как он уже скрыт
+                startVideo(true);
                 startTimer(FREE_TIME - elapsed);
             }
         } 
@@ -144,19 +135,13 @@
         else {
             document.getElementById('startScreen').style.display = 'flex';
         }
-        runBots();
     };
 
-    // ФУНКЦИЯ ВХОДА (ВСЕГДА СБРАСЫВАЕТ ТАЙМЕР И ЗАПУСКАЕТ ВИДЕО)
+    // ФУНКЦИЯ ВХОДА
     function joinStream() {
-        // Очищаем старые данные сессии
         localStorage.removeItem('local_status');
         localStorage.setItem('local_start_time', Date.now().toString());
-        
-        // Скрываем экран входа
         document.getElementById('startScreen').style.display = 'none';
-        
-        // Запускаем видео и таймер
         startVideo(false);
         startTimer(FREE_TIME);
     }
@@ -170,14 +155,10 @@
         const playPromise = v.play();
         if (playPromise !== undefined) {
             playPromise.then(() => {
-                // Включаем звук сразу, так как клик был
                 v.muted = false;
                 v.volume = 0.7;
-                
-                if(!isResume) document.getElementById('badges').style.opacity = '1';
             }).catch(error => {
                 console.log("Autoplay prevented:", error);
-                // Фолбэк если вдруг браузер все еще блокирует
                 v.muted = true;
                 v.play();
                 setTimeout(() => { v.muted = false; v.volume = 0.7; }, 500);
@@ -204,67 +185,21 @@
         showExclusionScreen();
     }
 
-    // ЭКРАН ИСКЛЮЧЕНИЯ (ПСИХОЛОГИЧЕСКИЙ КРЮЧОК)
+    // ЭКРАН ИСКЛЮЧЕНИЯ (БЕЗ ЦЕН И БОТОВ)
     function showExclusionScreen() {
         document.getElementById('streamVideo').style.display = 'none';
-        document.getElementById('badges').style.opacity = '0';
         document.getElementById('chatContainer').classList.add('disabled');
         
-        const paywall = document.getElementById('paywallScreen');
-        paywall.innerHTML = `
-            <div class="title" style="color:#eb0400; font-size:24px; margin-bottom:12px;">⛔ ВАС ИСКЛЮЧИЛИ</div>
-            <div class="desc" style="margin-bottom: 20px;">
-                Ваш пробный доступ к приватной комнате истек.<br>
-                Чтобы вернуться и смотреть дальше, оформите входной билет.
-            </div>
-            
-            <a href="https://www.donationalerts.com/r/ТВОЙ_НИК_DA" 
-               class="pay-btn primary" 
-               style="background:#2ecc71; box-shadow:0 4px 15px rgba(46,204,113,.4); margin-bottom:8px;">
-               💎 Вернуться в комнату (999₽)
-            </a>
-            
-            <a href="#" class="pay-btn" id="tgLink" target="_blank" 
-               style="background:transparent; border:1px solid rgba(255,255,255,.2);">
-               ✈️ Написать мужу (восстановить доступ)
-            </a>
-        `;
-        
-        paywall.style.display = 'flex';
+        const exclusionScreen = document.getElementById('exclusionScreen');
+        exclusionScreen.style.display = 'flex';
         
         const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
         const tgProto = isMobile ? 'tg' : 'https';
-        const prefill = encodeURIComponent("Привет! Меня исключили из комнаты, хочу оплатить вход и вернуться.");
+        const prefill = encodeURIComponent("Привет! Меня исключили из комнаты, хочу восстановить доступ.");
         document.getElementById('tgLink').href = `${tgProto}://resolve?domain=${TG_USERNAME}&text=${prefill}`;
     }
 
-    // === УМНЫЙ ЧАТ ПОД СЦЕНАРИЙ "МУЖ И ЖЕНА" ===
-    const bots = [
-        {n:'Сергей', msgs:['Семейная пара просто 🔥','Как они друг друга знают...','Мечта любого мужа','Хочу такую жену']},
-        {n:'Игорь', msgs:['Она так стонет...','Он её хорошо знает','Настоящая химия','Завидую этому мужику']},
-        {n:'Влад', msgs:['Любовь и страсть','Как они доверяют друг другу','Это не постановка','Реальные эмоции']},
-        {n:'Кирилл', msgs:['Хочу так же с женой','Они друг для друга созданы','Какой кайф','Семейный уют 18+']},
-        {n:'Паша', msgs:['Она вся его','Как он её любит','Никаких комплексов','Топ контент']},
-        {n:'Егор', msgs:['Мечтаю о такой паре','Они идеально подходят','Смотрю и завожусь','Жена тоже хочет так']}
-    ];
-    
-    let lastBotIndex = -1;
-
-    function runBots() {
-        setTimeout(()=>{
-            let botIndex;
-            do {
-                botIndex = Math.floor(Math.random()*bots.length);
-            } while (botIndex === lastBotIndex && bots.length > 1);
-            lastBotIndex = botIndex;
-
-            const bot = bots[botIndex];
-            const m = bot.msgs[Math.floor(Math.random()*bot.msgs.length)];
-            render(bot.n, m);
-            runBots();
-        }, Math.random()*4000+2000);
-    }
-
+    // === ФУНКЦИИ ЧАТА (БОТЫ УБРАНЫ, ОСТАЛСЯ ТОЛЬКО РУЧНОЙ ВВОД) ===
     function sendMsg() {
         const n = document.getElementById('userNick').value.trim() || 'Аноним';
         const t = document.getElementById('userMsg').value.trim();
