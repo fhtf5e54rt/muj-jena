@@ -207,42 +207,71 @@
         document.getElementById('tgLink').href = `${tgProto}://resolve?domain=${TG_USERNAME}&text=${prefill}`;
     }
 
-    // === УМНЫЙ ЧАТ: ПОДКЛЮЧЕНИЯ + МУЖ И ЖЕНА ===
-    const botNames = ['Андрей', 'Макс', 'Сергей', 'Игорь', 'Влад', 'Кирилл', 'Паша', 'Егор', 'Дима', 'Артем'];
-    const botMsgs = [
-        'Семейная пара просто 🔥','Как они друг друга знают...','Мечта любого мужа','Хочу такую жену',
-        'Она так стонет...','Он её хорошо знает','Настоящая химия','Завидую этому мужику',
-        'Любовь и страсть','Как они доверяют друг другу','Это не постановка','Реальные эмоции',
-        'Хочу так же с женой','Они друг для друга созданы','Какой кайф','Семейный уют 18+',
-        'Она вся его','Как он её любит','Никаких комплексов','Топ контент'
+    // === УМНЫЙ ЧАТ: РАЗНЫЕ НИКИ + ЖАРГОН + БЕЗ ПОВТОРОВ ===
+    const botNames = [
+        'андрей_99', 'макс_спб', 'серёга', 'igor_k', 'vlad_x', 'kirill_pro', 
+        'pashaa', 'egor_top', 'dima_vip', 'artem_rus', 'alex_msk', 'nikita_s',
+        'roman_77', 'ivan_privat', 'oleg_real', 'denis_xxx', 'anton_live',
+        'misha_best', 'yura_hot', 'kostya_ok', 'zhenya_vip', 'slava_pro',
+        'boris_rus', 'gleb_top', 'timur_msk', 'rustam_spb', 'farid_vip',
+        'azat_pro', 'murat_rus', 'kamil_hot', 'damir_best', 'elchin_ok'
     ];
     
-    let lastBotIndex = -1;
+    const botMsgs = [
+        'пара огонь 🔥','как они друг друга знают...','мечта любого мужика','хочу такую жену',
+        'она так стонет...','он её хорошо знает','настоящая химия','завидую этому мужику',
+        'любовь и страсть','как они доверяют друг другу','это не постановка','реальные эмоции',
+        'хочу так же с женой','они друг для друга созданы','какой кайф','семейный уют 18+',
+        'она вся его','как он её любит','никаких комплексов','топ контент',
+        'вот это уровень','просто космос','не верю что это реально','живые люди',
+        'атмосфера бомба','хочу к ним на вписку','когда следующий эфир?','запись будет?',
+        'скиньте ссылку на архив','где купить доступ?','это лучший стрим','подписка есть?'
+    ];
+    
+    let usedNames = new Set();
+    let usedMsgs = new Set();
+
+    function getRandomName() {
+        if (usedNames.size >= botNames.length) {
+            usedNames.clear(); // Сброс если все ники использованы
+        }
+        let name;
+        do {
+            name = botNames[Math.floor(Math.random() * botNames.length)];
+        } while (usedNames.has(name));
+        usedNames.add(name);
+        return name;
+    }
+
+    function getRandomMsg() {
+        if (usedMsgs.size >= botMsgs.length) {
+            usedMsgs.clear(); // Сброс если все сообщения использованы
+        }
+        let msg;
+        do {
+            msg = botMsgs[Math.floor(Math.random() * botMsgs.length)];
+        } while (usedMsgs.has(msg));
+        usedMsgs.add(msg);
+        return msg;
+    }
 
     function runBots() {
-        // Имитация подключений каждые 5-10 секунд
         setTimeout(() => {
             if(document.getElementById('streamVideo').style.display === 'none') return;
             
-            const name = botNames[Math.floor(Math.random() * botNames.length)];
+            const name = getRandomName();
             renderSystem(`${name} подключился к эфиру`);
             
-            // Через 1-3 секунды после подключения бот пишет сообщение
+            // Задержка перед сообщением (2-5 сек), чтобы не было мгновенной реакции
             setTimeout(() => {
                 if(document.getElementById('streamVideo').style.display === 'none') return;
                 
-                let botIndex;
-                do {
-                    botIndex = Math.floor(Math.random() * botMsgs.length);
-                } while (botIndex === lastBotIndex && botMsgs.length > 1);
-                lastBotIndex = botIndex;
-
-                const m = botMsgs[botIndex];
+                const m = getRandomMsg();
                 render(name, m);
                 runBots();
-            }, Math.random() * 2000 + 1000);
+            }, Math.random() * 3000 + 2000);
             
-        }, Math.random() * 5000 + 5000);
+        }, Math.random() * 4000 + 4000); // Интервал между подключениями 4-8 сек
     }
 
     function sendMsg() {
